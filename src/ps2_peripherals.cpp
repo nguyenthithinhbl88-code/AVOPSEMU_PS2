@@ -128,7 +128,7 @@ void Ee::vif_push(unsigned channel,Register value){
    unsigned at=word&0x3ff;if(channel&&(word&0x8000))at+=state.regs[12];
    state.memory_at=(at*16)%unsigned(vu_memory[channel*2+1].size());break;
   }
-  default:{std::ostringstream o;o<<"VIF"<<channel<<" command 0x"<<std::hex<<cmd<<" unsupported: partial VIF stream; no VU execution/DIRECT";throw std::runtime_error(o.str());}
+  default:{std::ostringstream o;o<<"VIF"<<channel<<" command 0x"<<std::hex<<cmd<<" unsupported: partial VIF stream; no VU microprogram execution/DIRECT";throw std::runtime_error(o.str());}
   }
   state.regs[8]=word;state.commands++;
   if(state.payload){state.cursor=0;state.regs[0]=(state.regs[0]&~3u)|1;}
@@ -143,7 +143,7 @@ std::string Ee::peripheral_diagnostic()const{
   const auto& state=vif[n];o<<"VIF"<<n<<" configuration only: QW="<<state.packets<<" commands="<<state.commands<<" payload words pending="<<state.payload<<"\r\n";
   for(unsigned i=0;i<24;i++){unsigned channel,index;uint32_t a=0x10003800+n*0x400+i*16;if(vif_location(a,channel,index))o<<"VIF["<<std::hex<<a<<"]="<<state.regs[i]<<"\r\n";}
  }
- o<<"VIF supports normal DMA/CPU SQ, config/MPG/limited V4-32 UNPACK; no VU execution/PATH2/other UNPACK formats.\r\n";
+ o<<"VIF supports normal DMA/CPU SQ, config/MPG/limited V4-32 UNPACK; no VU microprogram execution/PATH2/other UNPACK formats.\r\n";
  return o.str();
 }
 }

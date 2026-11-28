@@ -149,7 +149,15 @@ void Ee::execute_instruction(uint32_t ins){
   if(s==0)put(t,sx32(cop0[d]));else if(s==4)cop0_write(d,uint32_t(b));else throw fault("EE COP0 operation unsupported",ins);
   break;
  }
- case 0x12:if(!cop2_transfer(ins))throw fault("EE COP2 instruction unsupported: register-transfer subset only",ins);break;
+ case 0x12:
+  if(s==8){
+   if(!(cop0[12]&0x40000000u))throw fault("EE COP2 unusable: Status.CU2 is clear",ins);
+   if(t>3)throw fault("EE BC2 encoding unsupported",ins);
+   const bool condition=(vu0_control[29]&0x100)!=0;
+   conditional((t&1)?condition:!condition,t&2);break;
+  }
+  if(!cop2_transfer(ins)&&!cop2_macro(ins)&&!cop2_arithmetic(ins))throw fault("EE COP2 instruction unsupported: partial macro engine; microprogram/scalar pipelines absent",ins);
+  break;
  case 0x11:{
   require_cop1();
   if(s==8){if(t>3)throw fault("EE BC1 encoding unsupported",ins);const bool condition=(fcr31&0x800000)!=0;conditional((t&1)?condition:!condition,t&2);break;}
@@ -158,6 +166,15 @@ void Ee::execute_instruction(uint32_t ins){
  }
  case 0x31:require_cop1();fpr[t]=uint32_t(read(address,4));break;
  case 0x39:require_cop1();write(address,fpr[t],4);break;
+ case 0x36:{
+  require_cop2_idle();const uint32_t base=address&~15u;
+  const auto bytes=memory_read_pointer(*this,base,phys(base),16);
+  if(!bytes)throw fault("LQC2 unsupported MMIO/unmapped source",base);
+  Register value{};for(unsigned i=0;i<8;i++){value.low|=uint64_t(bytes[i])<<(i*8);value.high|=uint64_t(bytes[i+8])<<(i*8);}
+  if(t){vu0_vectors[t]=value;}cop2_moves++;break;
+ }
+ case 0x3e:
+  require_cop2_idle();write128(address,t?vu0_vectors[t]:Register{0,0x3f80000000000000ull});cop2_moves++;break;
  case 0x1c:if(!execute_mmi(ins))throw fault("EE MMI encoding unsupported",ins);break;
  case 0x2f:cache_maintenance(t,address);break;
  case 0x33:break; // PREF is an optional hint; this core has no modeled cache.
@@ -242,7 +259,7 @@ void Ee::load_elf(const std::vector<uint8_t>& bytes){
  std::vector<uint8_t> fresh(ram.size());for(auto s:segments)std::copy_n(bytes.begin()+s.offset,s.size,fresh.begin()+s.address);
  ram.swap(fresh);scratch.fill(0);reset(entry);
 }
-std::string Ee::diagnostic()const{std::ostringstream o;o<<"AVOPSEMU PS2 v50 / EE CPU + BA0/DVE + GS\r\nBasic untextured GS; no VU/IOP/SPU2/CDVD, no games or complete BIOS boot.\r\nInstructions: "<<instructions<<"\r\nPC="<<std::hex<<pc<<" Next="<<next<<"\r\nRAM[200]="<<read(0x200,4)<<"\r\n";o<<"HI="<<std::hex<<hi.low<<" LO="<<lo.low<<" HI1="<<hi.high<<" LO1="<<lo.high<<" SA="<<sa<<"\r\n";for(unsigned n:{0u,1u,2u,3u,4u,5u,6u,8u,9u,10u,11u,12u,13u,14u,15u,16u,23u,28u,29u,30u})o<<"COP0["<<std::dec<<n<<"]="<<std::hex<<cop0[n]<<"\r\n";o<<"MCH_RICM="<<std::hex<<mch_ricm<<" MCH_DRD="<<mch_drd<<" RDRAM devices enumerated="<<rdram_device<<"\r\n";
+std::string Ee::diagnostic()const{std::ostringstream o;o<<"AVOPSEMU PS2 v54 / EE CPU + BA0/DVE + GS\r\nBasic untextured GS + partial VU0 macros; no VU microprogram/IOP/SPU2/CDVD engines, no games or complete BIOS boot.\r\nInstructions: "<<instructions<<"\r\nPC="<<std::hex<<pc<<" Next="<<next<<"\r\nRAM[200]="<<read(0x200,4)<<"\r\n";o<<"HI="<<std::hex<<hi.low<<" LO="<<lo.low<<" HI1="<<hi.high<<" LO1="<<lo.high<<" SA="<<sa<<"\r\n";for(unsigned n:{0u,1u,2u,3u,4u,5u,6u,8u,9u,10u,11u,12u,13u,14u,15u,16u,23u,28u,29u,30u})o<<"COP0["<<std::dec<<n<<"]="<<std::hex<<cop0[n]<<"\r\n";o<<"MCH_RICM="<<std::hex<<mch_ricm<<" MCH_DRD="<<mch_drd<<" RDRAM devices enumerated="<<rdram_device<<"\r\n";
  o<<"BOOT_F500="<<std::hex<<boot_f500<<" writes="<<std::dec<<boot_f500_writes<<" (experimental latch; hardware side effects unmodeled)\r\n";
  o<<"First stop: "<<first_fault<<"\r\nKPUTCHAR (last 16 KiB):\r\n"<<console<<"\r\nLast 64 attempted instructions:\r\n";for(unsigned i=0;i<trace.size();i++){const auto& t=trace.at(i);o<<std::hex<<t.pc;if(t.fetch_fault)o<<" fetch fault";else o<<" ins="<<t.word<<" delay="<<t.delay;o<<"\r\n";}
  o<<ba0_diagnostic()<<cpu_extension_diagnostic()<<cop2_diagnostic()<<ipu_diagnostic();

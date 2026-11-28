@@ -101,10 +101,24 @@ struct Ee {
  void vif_push(unsigned channel,Register value);
  void reset_boot_peripherals();std::string peripheral_diagnostic()const;
  std::array<Register,32> vu0_vectors{};
+ Register vu0_acc{};
+ uint64_t vu0_arithmetic=0;
+ bool cop2_arithmetic(uint32_t instruction);
  std::array<uint32_t,32> vu0_control{};
+ // VU0's indirect 0x4xx0 window exposes VU1 VF0..31 and VI0..15.
+ std::array<Register,32> vu1_vectors{};
+ std::array<uint16_t,16> vu1_integers{};
+ // Indirect VU1 R/I/Q/P words only; computation pipelines remain unimplemented.
+ std::array<uint32_t,4> vu1_scalar{};
+ uint64_t cop2_macros=0,vu0_data_reads=0,vu0_data_writes=0,vu1_window_reads=0,vu1_window_writes=0;
+ uint32_t cop2_last_macro=0,vu_last_address=0;
  uint64_t cop2_moves=0,cop2_interlocks=0;
  std::array<uint64_t,2> vu_reset_requests{},vu_break_requests{};
  void reset_cop2();bool cop2_transfer(uint32_t instruction);
+ void require_cop2_idle()const;bool cop2_macro(uint32_t instruction);
+ uint32_t vu0_read_word(uint32_t address);
+ void vu0_write_word(uint32_t address,uint32_t value);
+ void validate_vu0_word(uint32_t address)const;
  std::string cop2_diagnostic()const;
  struct TlbEntry {uint32_t mask=0,hi=0,lo0=0,lo1=0;bool written=false;};
  std::array<TlbEntry,48> tlb{};bool random_reloaded=false;

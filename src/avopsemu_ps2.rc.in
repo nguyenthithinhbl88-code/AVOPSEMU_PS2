@@ -1,8 +1,8 @@
 #include <windows.h>
 1 ICON "@CMAKE_CURRENT_SOURCE_DIR@/assets/avopsemu.ico"
 1 VERSIONINFO
- FILEVERSION 50,0,0,0
- PRODUCTVERSION 50,0,0,0
+ FILEVERSION 54,0,0,0
+ PRODUCTVERSION 54,0,0,0
  FILEFLAGSMASK 0x3fL
  FILEFLAGS 0
  FILEOS VOS_NT_WINDOWS32
@@ -14,11 +14,11 @@ BEGIN
   BEGIN
    VALUE "CompanyName", "AVOPSEMU Project\0"
    VALUE "FileDescription", "AVOPSEMU PS2 Laboratory\0"
-   VALUE "FileVersion", "50.0.0.0\0"
+   VALUE "FileVersion", "54.0.0.0\0"
    VALUE "InternalName", "AVOPSEMU\0"
    VALUE "OriginalFilename", "AVOPSEMU_PS2.exe\0"
    VALUE "ProductName", "AVOPSEMU\0"
-   VALUE "ProductVersion", "50.0.0.0\0"
+   VALUE "ProductVersion", "54.0.0.0\0"
   END
  END
  BLOCK "VarFileInfo"

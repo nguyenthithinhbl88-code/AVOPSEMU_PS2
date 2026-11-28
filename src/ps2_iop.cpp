@@ -80,6 +80,6 @@ std::string Ee::iop_diagnostic()const{
  for(unsigned i=0;i<iop_config.size();i++)o<<"IOP_CONFIG["<<std::hex<<iop_config_addresses[i]<<"]="<<iop_config[i]<<"\r\n";
  for(unsigned i=0;i<6;i++)o<<"IOP_DMAC["<<std::hex<<globals[i]<<"]="<<iop_dmac[i]<<"\r\n";
  for(unsigned i=0;i<13;i++){const auto& d=iop_dma[i];o<<"IOP_DMA"<<std::dec<<i<<" MADR="<<std::hex<<d.madr<<" BCR="<<d.bcr<<" CHCR="<<d.chcr;if(i==9)o<<" TADR="<<d.tadr;o<<"\r\n";}
- o<<"IOP RAM 2 MiB and VU code/data 40 KiB mapped for EE access only; no IOP/VU execution.\r\n";return o.str();
+ o<<"IOP RAM 2 MiB and VU code/data 40 KiB mapped for EE access; VU0 data macros use the same VU0 RAM. No IOP/VU microprogram execution.\r\n";return o.str();
 }
 }

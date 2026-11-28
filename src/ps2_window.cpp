@@ -40,7 +40,7 @@ void layout(State& s){RECT r{};GetClientRect(s.window,&r);s.positions=ps2ui::lay
 }
 void paint(State& s,HDC dc){RECT r{};GetClientRect(s.window,&r);FillRect(dc,&r,s.background);
  label(dc,L"AVOPSEMU PS2",RECT{20,10,400,55},s.title,fg);
- label(dc,L"EE / GS LABORATORY  ·  v50",RECT{22,52,420,78},s.font,accent);
+ label(dc,L"EE / GS LABORATORY  ·  v54",RECT{22,52,420,78},s.font,accent);
  std::wostringstream metrics;metrics<<std::fixed<<std::setprecision(1)<<s.mips<<L" MIPS  ·  "<<(!s.ee.first_fault.empty()?L"DỪNG DO LỖI":s.running?L"ĐANG CHẠY":L"TẠM DỪNG");
  label(dc,metrics.str().c_str(),RECT{460,20,r.right-20,64},s.font,!s.ee.first_fault.empty()?RGB(255,153,153):accent,DT_RIGHT|DT_SINGLELINE|DT_VCENTER);
  const auto& q=s.positions.side;box(dc,RECT{q.x,q.y,q.x+q.width,q.y+q.height},panel);
@@ -99,7 +99,7 @@ LRESULT CALLBACK video_proc(HWND w,UINT m,WPARAM wp,LPARAM lp){
 }
 void show_screen(HWND owner,State& s){
  if(!s.screen){auto instance=GetModuleHandleW(nullptr);WNDCLASSW c{};c.lpfnWndProc=video_proc;c.hInstance=instance;c.lpszClassName=L"PSLabPs2GsScreen";c.hCursor=LoadCursor(nullptr,IDC_ARROW);WNDCLASSW existing{};if(!GetClassInfoW(instance,c.lpszClassName,&existing)&&!RegisterClassW(&c))throw std::runtime_error("Cannot register GS screen");
-  s.screen=CreateWindowW(c.lpszClassName,L"AVOPSEMU PS2 v50 - GS Screen",WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,900,720,owner,nullptr,instance,&s);if(!s.screen)throw std::runtime_error("Cannot create GS screen");
+  s.screen=CreateWindowW(c.lpszClassName,L"AVOPSEMU PS2 v54 - GS Screen",WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,900,720,owner,nullptr,instance,&s);if(!s.screen)throw std::runtime_error("Cannot create GS screen");
  }
  ShowWindow(s.screen,IsIconic(s.screen)?SW_RESTORE:SW_SHOW);SetForegroundWindow(s.screen);InvalidateRect(s.screen,nullptr,FALSE);
 }
@@ -176,4 +176,4 @@ LRESULT CALLBACK proc(HWND w,UINT m,WPARAM wp,LPARAM lp){auto s=reinterpret_cast
  return DefWindowProcW(w,m,wp,lp);
 }
 }
-HWND open_ps2_window(HWND owner){if(current){ShowWindow(current,SW_RESTORE);SetForegroundWindow(current);return current;}auto instance=GetModuleHandleW(nullptr);WNDCLASSW c{};c.lpfnWndProc=proc;c.hInstance=instance;c.lpszClassName=L"AVOPSEMU_PS2_Studio";c.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(1));c.hCursor=LoadCursor(nullptr,IDC_ARROW);c.hbrBackground=reinterpret_cast<HBRUSH>(COLOR_WINDOW+1);WNDCLASSW existing{};if(!GetClassInfoW(instance,c.lpszClassName,&existing)&&!RegisterClassW(&c))return nullptr;current=CreateWindowW(c.lpszClassName,L"AVOPSEMU PS2 v50 - EE / GS Studio",WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN,CW_USEDEFAULT,CW_USEDEFAULT,1440,900,owner,nullptr,instance,nullptr);if(current)ShowWindow(current,SW_SHOW);return current;}
+HWND open_ps2_window(HWND owner){if(current){ShowWindow(current,SW_RESTORE);SetForegroundWindow(current);return current;}auto instance=GetModuleHandleW(nullptr);WNDCLASSW c{};c.lpfnWndProc=proc;c.hInstance=instance;c.lpszClassName=L"AVOPSEMU_PS2_Studio";c.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(1));c.hCursor=LoadCursor(nullptr,IDC_ARROW);c.hbrBackground=reinterpret_cast<HBRUSH>(COLOR_WINDOW+1);WNDCLASSW existing{};if(!GetClassInfoW(instance,c.lpszClassName,&existing)&&!RegisterClassW(&c))return nullptr;current=CreateWindowW(c.lpszClassName,L"AVOPSEMU PS2 v54 - EE / GS Studio",WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN,CW_USEDEFAULT,CW_USEDEFAULT,1440,900,owner,nullptr,instance,nullptr);if(current)ShowWindow(current,SW_SHOW);return current;}
