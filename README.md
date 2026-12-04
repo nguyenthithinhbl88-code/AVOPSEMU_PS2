@@ -1,3 +1,11 @@
+Bản v58: thêm số học FPU đơn chính xác của EE (ADD/SUB/MUL/DIV/SQRT/RSQRT/ABS/NEG/MAX/MIN, dạng ACC ADDA/SUBA/MULA/MADD/MSUB/MADDA/MSUBA, CVT.W.S/CVT.S.W, C.F/EQ/LT/LE) cho điểm dừng PC=8000E570 (`46010018` = ADDA.S, bước `# Initialize FPU`). Xem `PS2_FPU_ARITH_FIX_V58.md`. Chưa xác nhận BIOS boot tới menu.
+
+Bản v57: thêm lệnh IPU SETIQ (ma trận lượng tử hóa intra/non-intra, 64 byte từ In-FIFO) và SETVQ cho điểm dừng PC=8000E1D8 (`IPU_CMD=50000000`); sửa nhãn phiên bản v54→v57. Xem `PS2_IPU_SETIQ_FIX_V57.md`. Chưa có bộ giải mã MPEG/DMA IPU; chưa xác nhận BIOS boot tới menu.
+
+Bản v56: thêm IPU input FIFO (ghi 128-bit tại 0x10007010, IPU_CTRL.IFC, BCLR/RST xóa FIFO) cho điểm dừng PC=8000E18C. Xem `PS2_IPU_FIFO_FIX_V56.md`. Chưa có bộ giải mã IPU; chưa xác nhận BIOS boot tới menu.
+
+Bản v55 (sửa trên nền v54): ánh xạ latch ghi 0x1000F510 mà BIOS ghi ngay trước khi khởi tạo VU0 (log dừng tại PC=8000E4B8). Xem `PS2_F510_FIX_V55.md`. Chưa xác nhận BIOS boot tới menu.
+
 # AVOPSEMU PS2 v50 — dự án độc lập
 
 Bản v50 bổ sung giao tiếp thanh ghi COP2, sửa CFC2 FBRST tại 8000DF44 khi BIOS khởi tạo VU1. Xem `PS2_COP2_BOOT_FIX_V50.md`; chưa có bộ thực thi vi lệnh VU hoặc xác nhận menu BIOS.

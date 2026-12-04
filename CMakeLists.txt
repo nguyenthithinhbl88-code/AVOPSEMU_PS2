@@ -29,6 +29,8 @@ add_library(ps2_core
  src/ps2_memory_controller.cpp
  src/ps2_mmi.cpp
  src/ps2_peripherals.cpp
+ src/ps2_vu_arithmetic.cpp
+ src/ps2_vu_macro.cpp
 )
 target_include_directories(ps2_core PUBLIC src)
 add_executable(pslab_ps2 src/ps2_main.cpp)
@@ -51,6 +53,9 @@ if(BUILD_TESTING)
  add_executable(ps2_bios_pipeline_tests tests/ps2_bios_pipeline_tests.cpp)
  target_link_libraries(ps2_bios_pipeline_tests PRIVATE ps2_core)
  add_test(NAME ps2_bios_pipeline_tests COMMAND ps2_bios_pipeline_tests)
+ add_executable(ps2_iop_page3_tests tests/ps2_iop_page3_tests.cpp)
+ target_link_libraries(ps2_iop_page3_tests PRIVATE ps2_core)
+ add_test(NAME ps2_iop_page3_tests COMMAND ps2_iop_page3_tests)
  add_executable(ps2_boot_mmio_tests tests/ps2_boot_mmio_tests.cpp)
  target_link_libraries(ps2_boot_mmio_tests PRIVATE ps2_core)
  add_test(NAME ps2_boot_mmio_tests COMMAND ps2_boot_mmio_tests)
@@ -161,4 +166,37 @@ if(BUILD_TESTING)
  add_executable(ps2_cop2_tests tests/ps2_cop2_tests.cpp)
  target_link_libraries(ps2_cop2_tests PRIVATE ps2_core)
  add_test(NAME ps2_cop2_tests COMMAND ps2_cop2_tests)
+endif()
+
+if(BUILD_TESTING)
+ add_executable(ps2_boot_f510_tests tests/ps2_boot_f510_tests.cpp)
+ target_link_libraries(ps2_boot_f510_tests PRIVATE ps2_core)
+ add_test(NAME ps2_boot_f510_tests COMMAND ps2_boot_f510_tests)
+endif()
+
+if(BUILD_TESTING)
+ add_executable(ps2_ipu_fifo_tests tests/ps2_ipu_fifo_tests.cpp)
+ target_link_libraries(ps2_ipu_fifo_tests PRIVATE ps2_core)
+ add_test(NAME ps2_ipu_fifo_tests COMMAND ps2_ipu_fifo_tests)
+endif()
+
+if(BUILD_TESTING)
+ add_executable(ps2_ipu_setiq_tests tests/ps2_ipu_setiq_tests.cpp)
+ target_link_libraries(ps2_ipu_setiq_tests PRIVATE ps2_core)
+ add_test(NAME ps2_ipu_setiq_tests COMMAND ps2_ipu_setiq_tests)
+endif()
+
+if(BUILD_TESTING)
+ add_executable(ps2_fpu_arith_tests tests/ps2_fpu_arith_tests.cpp)
+ target_link_libraries(ps2_fpu_arith_tests PRIVATE ps2_core)
+ add_test(NAME ps2_fpu_arith_tests COMMAND ps2_fpu_arith_tests)
+endif()
+
+if(BUILD_TESTING)
+ add_executable(ps2_sif0_dma_tests tests/ps2_sif0_dma_tests.cpp)
+ target_link_libraries(ps2_sif0_dma_tests PRIVATE ps2_core)
+ add_test(NAME ps2_sif0_dma_tests COMMAND ps2_sif0_dma_tests)
+ add_executable(ps2_sif_smflg_poll_tests tests/ps2_sif_smflg_poll_tests.cpp)
+ target_link_libraries(ps2_sif_smflg_poll_tests PRIVATE ps2_core)
+ add_test(NAME ps2_sif_smflg_poll_tests COMMAND ps2_sif_smflg_poll_tests)
 endif()
