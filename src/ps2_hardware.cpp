@@ -15,7 +15,7 @@ int bootstrap_slot(unsigned channel,unsigned offset){
 }
 std::runtime_error unsupported(const char* name,uint32_t a){std::ostringstream o;o<<name<<" @ 0x"<<std::hex<<a;return std::runtime_error(o.str());}
 }
-void Ee::reset_hardware(){dma_bootstrap_slots={};dma_bootstrap_writes=0;gs_write_history={};gs_write_count=0;timers={};dma={};dmac={};sif={};intc_stat=intc_mask=gif_ctrl=gif_mode=0;dma_enable=0x1201;bus_phase=video_dot=video_line=0;video_frames=hardware_ticks=dma_quadwords=interrupts=dma_tags=0;hblank=vblank=previous_gs_irq=false;}
+void Ee::reset_hardware(){dma_bootstrap_slots={};dma_bootstrap_writes=0;sif0_waits=0;smflg_polls=smflg_idle_reads=0;smflg_last=0;gs_write_history={};gs_write_count=0;timers={};dma={};dmac={};sif={};intc_stat=intc_mask=gif_ctrl=gif_mode=0;dma_enable=0x1201;bus_phase=video_dot=video_line=0;video_frames=hardware_ticks=dma_quadwords=interrupts=dma_tags=0;hblank=vblank=previous_gs_irq=false;}
 bool Ee::mmio_read(uint32_t a,uint32_t& v)const{
  if(vif_read(a,v))return true;
  if(a>=0x10000000&&a<0x10002000){unsigned n=(a-0x10000000)/0x800,off=(a-0x10000000)%0x800;if(n<4){const auto& t=timers[n];switch(off){case 0:v=t.count;return true;case 0x10:v=t.mode;return true;case 0x20:v=t.compare;return true;case 0x30:if(n<2){v=t.hold;return true;}break;}}return false;}
@@ -24,7 +24,7 @@ bool Ee::mmio_read(uint32_t a,uint32_t& v)const{
  switch(a){
  case 0x1000f000:v=intc_stat;return true;case 0x1000f010:v=intc_mask;return true;
  case 0x1000f520:v=dma_enable;return true;case 0x1000f590:v=dma_enable;return true;
- case 0x1000f200:v=sif[0];return true;case 0x1000f210:v=sif[1];return true;case 0x1000f220:v=sif[2];return true;case 0x1000f230:v=sif[3];return true;case 0x1000f240:v=sif[4]|0xf0000102;return true;case 0x1000f260:v=sif[5];return true;
+ case 0x1000f200:v=sif[0];return true;case 0x1000f210:v=sif[1];return true;case 0x1000f220:v=sif[2];return true;case 0x1000f230:v=sif[3];smflg_polls++;if(smflg_idle_reads&&v!=smflg_last)smflg_idle_reads=0;smflg_last=v;if(++smflg_idle_reads>=smflg_idle_limit){std::ostringstream o;o<<"EE is stuck polling SIF SMFLG=0x"<<std::hex<<v<<" ("<<std::dec<<smflg_idle_reads<<" unchanged reads): waiting for an IOP-side flag (SIFINIT 0x10000 / CMDINIT 0x20000 / BOOTEND 0x40000) but the IOP/SIF is not emulated @ 0x1000f230";throw std::runtime_error(o.str());}return true;case 0x1000f240:v=sif[4]|0xf0000102;return true;case 0x1000f260:v=sif[5];return true;
  case 0x10003000:v=gif_ctrl;return true;case 0x10003010:v=gif_mode;return true;
  case 0x10003020:v=(gif_mode&5)|(gif_ctrl&8)|((dma[2].chcr&0x100)?0xe00:0);return true;
  case 0x10003040:v=uint32_t(gs.gif_tag_low);return true;case 0x10003050:v=uint32_t(gs.gif_tag_low>>32);return true;case 0x10003060:v=uint32_t(gs.gif_tag_high);return true;case 0x10003070:v=uint32_t(gs.gif_tag_high>>32);return true;
@@ -43,6 +43,14 @@ bool Ee::mmio_write(uint32_t a,uint32_t v){
    // The firmware clears common bank layouts even on channels without these registers.
    // Retain a bounded 32-bit reference-style backing slot; never start a transfer.
    dma_bootstrap_slots[n][unsigned(slot)]=v;dma_bootstrap_writes++;return true;
+  }
+  if(off==0&&(v&0x100)&&n==5){
+   // SIF0 (IOP->EE). ps2tek (SIF/DMA): a SIF0 transfer started while its FIFO is empty simply keeps running until the
+   // IOP fills the FIFO. The IOP is not emulated, so arm the channel (STR stays set) and never fabricate data or completion.
+   if(dmac[0]&0x3fe)throw unsupported("DMAC cycle stealing/MFIFO/stall control not implemented",0x1000e000);
+   if((d.chcr&0x100)&&v!=d.chcr)throw unsupported("Changing active SIF0 DMA control unsupported",a);
+   if(!(d.chcr&0x100))sif0_waits++;
+   d.chcr=v;return true;
   }
   if(off==0&&(v&0x100)){
    if(n>2||(n<2&&(v&12))||(n==2&&(v&12)>4))throw unsupported("Only normal VIF0/VIF1 and normal/source-chain GIF DMA implemented",a);
@@ -67,9 +75,9 @@ bool Ee::mmio_write(uint32_t a,uint32_t v){
  case 0x1000f000:intc_stat&=~(v&0x7fff);return true;case 0x1000f010:intc_mask^=v&0x7fff;return true;
  case 0x1000f520:return true; // Read-only status alias.
  case 0x1000f590:dma_enable=v;return true;
- case 0x1000f200:sif[0]=v;return true;case 0x1000f210:return true; // SMCOM is owned by IOP.
- case 0x1000f220:sif[2]|=v;return true;case 0x1000f230:sif[3]&=~v;return true;
- case 0x1000f240:sif[4]=(sif[4]&~0x100u)|(v&0x100);return true;case 0x1000f260:sif[5]=v;return true;
+ case 0x1000f200:smflg_idle_reads=0;sif[0]=v;return true;case 0x1000f210:return true; // SMCOM is owned by IOP.
+ case 0x1000f220:smflg_idle_reads=0;sif[2]|=v;return true;case 0x1000f230:smflg_idle_reads=0;sif[3]&=~v;return true;
+ case 0x1000f240:smflg_idle_reads=0;sif[4]=(sif[4]&~0x100u)|(v&0x100);return true;case 0x1000f260:smflg_idle_reads=0;sif[5]=v;return true;
  case 0x10003000:
   if(v&1){gs.gif_remaining=gs.gif_cursor=0;gs.gif_tag_low=gs.gif_tag_high=0;gs.gif_faulted=false;gs.gif_format=gs.gif_nreg=0;}
   gif_ctrl=v&8;return true;
@@ -127,8 +135,10 @@ std::string Ee::hardware_diagnostic()const{
  for(unsigned i=0;i<4;i++)o<<"T"<<i<<" COUNT="<<std::hex<<timers[i].count<<" MODE="<<timers[i].mode<<" COMP="<<timers[i].compare<<" HOLD="<<timers[i].hold<<"\r\n";
  for(unsigned i=0;i<dmac.size();i++)o<<"DMAC global["<<i<<"]="<<std::hex<<dmac[i]<<"\r\n";
  for(unsigned i=0;i<dma.size();i++)o<<"DMA"<<std::dec<<i<<" CHCR="<<std::hex<<dma[i].chcr<<" MADR="<<dma[i].madr<<" QWC="<<dma[i].qwc<<" TADR="<<dma[i].tadr<<" ASR="<<dma[i].asr0<<":"<<dma[i].asr1<<" SADR="<<dma[i].sadr<<"\r\n";
+ o<<"SIF0 DMA armed waiting for IOP FIFO data (IOP not emulated, no data fabricated): starts="<<std::dec<<sif0_waits<<" running="<<((dma[5].chcr&0x100)?1:0)<<"\r\n";
  o<<"DMA unused bootstrap slots: writes="<<std::dec<<dma_bootstrap_writes<<" (compatibility storage, not functional ASR/SADR on these channels)\r\n";
  for(unsigned n=0;n<dma.size();n++)for(unsigned off:{0x40u,0x50u,0x80u}){const auto slot=bootstrap_slot(n,off);if(slot>=0)o<<"DMA_BOOT["<<std::hex<<(dma_bases[n]+off)<<"]="<<dma_bootstrap_slots[n][unsigned(slot)]<<"\r\n";}
+ o<<"SIF SMFLG polls: total="<<std::dec<<smflg_polls<<" consecutive unchanged="<<smflg_idle_reads<<" (limit "<<smflg_idle_limit<<")\r\n";
  o<<"SIF (IOP not running; no fabricated reply): ";for(auto value:sif)o<<std::hex<<value<<" ";o<<"\r\nGIF CTRL="<<gif_ctrl<<" MODE="<<gif_mode<<"\r\n";return o.str();
 }
 void Ee::dma_demo(){

@@ -8,10 +8,11 @@ namespace {
 uint32_t phys(uint32_t a){if(a>=0x80000000&&a<0xc0000000)return a&0x1fffffff;if(a>=0x20000000&&a<0x22000000)return a-0x20000000;if(a>=0x30100000&&a<0x32000000)return a-0x30000000;return a;}
 uint64_t sx32(uint32_t a){return uint64_t(int64_t(int32_t(a)));}
 std::runtime_error fault(const char* s,uint32_t a){std::ostringstream o;o<<s<<" @ 0x"<<std::hex<<a;return std::runtime_error(o.str());}
+bool iop_page3_mapped(uint32_t p){return p>=0x1f803000&&p<0x1f804000&&(p&~0xffu)!=0x1f803200;}
 void validate_memory_write(const Ee& ee,uint32_t a,unsigned n){
  for(unsigned i=0;i<n;i++){
   const uint32_t address=a+i,p=phys(address);
-  if(p<ee.ram.size()||ee.mapped_boot_memory(p)||(address>=0x70000000&&address<0x70004000))continue;
+  if(p<ee.ram.size()||ee.mapped_boot_memory(p)||(iop_page3_mapped(p))||(address>=0x70000000&&address<0x70004000))continue;
   throw fault("PS2 unmapped/read-only write",address);
  }
 }
@@ -29,13 +30,13 @@ uint8_t* memory_write_pointer(Ee& ee,uint32_t a,uint32_t p,unsigned n){
 }
 
 }
-void Ee::reset(uint32_t entry){r={};hi=lo={};fpr={};fcr0=0x2e00;fcr31=0x01000001;cache_operations={};cache_last_address=0;cache_last_operation=0;ba0_last_writes={};dve_registers={};ba0_busy_reads=0;ba0_ready=ba0_error=false;dve_selected=0;ba0_commands=ba0_command_errors=0;debug_registers={};pccr=0;pcr={};sync_exceptions=debug_transfers=perf_transfers=0;ba0_phase=0;ba0_reads=ba0_writes=0;iop_probe_146e_reads=0;ipu={};sa=0;cop0={};cop0[1]=47;tlb={};random_reloaded=false;cop0[12]=0x70400004;cop0[15]=0x2e20;cop0[16]=0x440;gs.reset();reset_entry=entry;mch_ricm=mch_drd=rdram_device=0;mch_registers={};mch_reads=mch_writes=0;boot_f500=0;boot_f500_writes=0;iop_boot_3204=0;iop_boot_3204_reads=iop_boot_3204_writes=0;iop_boot_1472=0;iop_boot_1472_reads=iop_boot_1472_writes=0;reset_iop_registers();reset_boot_peripherals();reset_hardware();reset_cop2();console.clear();first_fault.clear();trace.clear();pc=entry;next=pc+4;instructions=0;delay=false;}
+void Ee::reset(uint32_t entry){r={};hi=lo={};fpr={};fpu_acc=0;fpu_arith_ops=0;fcr0=0x2e00;fcr31=0x01000001;cache_operations={};cache_last_address=0;cache_last_operation=0;ba0_last_writes={};dve_registers={};ba0_busy_reads=0;ba0_ready=ba0_error=false;dve_selected=0;ba0_commands=ba0_command_errors=0;debug_registers={};pccr=0;pcr={};sync_exceptions=debug_transfers=perf_transfers=0;ba0_phase=0;ba0_reads=ba0_writes=0;iop_probe_146e_reads=0;ipu={};sa=0;cop0={};cop0[1]=47;tlb={};random_reloaded=false;cop0[12]=0x70400004;cop0[15]=0x2e20;cop0[16]=0x440;gs.reset();reset_entry=entry;mch_ricm=mch_drd=rdram_device=0;mch_registers={};mch_reads=mch_writes=0;boot_f500=0;boot_f510=0;boot_f510_writes=0;boot_f500_writes=0;iop_page3.fill(0);iop_page3_reads=iop_page3_writes=0;iop_boot_3204=0;iop_boot_3204_reads=iop_boot_3204_writes=0;iop_boot_1472=0;iop_boot_1472_reads=iop_boot_1472_writes=0;reset_iop_registers();reset_boot_peripherals();reset_hardware();reset_cop2();console.clear();first_fault.clear();trace.clear();pc=entry;next=pc+4;instructions=0;delay=false;}
 uint8_t Ee::read8(uint32_t a)const{
  if(a>=0x70000000&&a<0x70004000)return scratch[a-0x70000000];
- auto p=phys(a);if(p==0x1f80146e){iop_probe_146e_reads++;return 0;}if(p<ram.size())return ram[p];if(auto data=mapped_boot_memory(p))return *data;if(p==0x1f803204){iop_boot_3204_reads++;return iop_boot_3204;}if(p>=0x1fc00000&&uint64_t(p)<0x20000000ull)return bios[p-0x1fc00000];
+ auto p=phys(a);if(p==0x1f80146e){iop_probe_146e_reads++;return 0;}if(p<ram.size())return ram[p];if(auto data=mapped_boot_memory(p))return *data;if(p==0x1f803204){iop_boot_3204_reads++;return iop_boot_3204;}if(iop_page3_mapped(p)){iop_page3_reads++;return p==0x1f803100?0:iop_page3[p-0x1f803000];}if(p>=0x1fc00000&&uint64_t(p)<0x20000000ull)return bios[p-0x1fc00000];
  throw fault("PS2 unmapped read",a);
 }
-void Ee::write8(uint32_t a,uint8_t v){if(a>=0x70000000&&a<0x70004000){scratch[a-0x70000000]=v;return;}auto p=phys(a);if(p<ram.size()){ram[p]=v;return;}if(auto data=mapped_boot_memory(p)){*data=v;return;}if(p==0x1f803204){iop_boot_3204=v;iop_boot_3204_writes++;return;}throw fault("PS2 unmapped/read-only write",a);}
+void Ee::write8(uint32_t a,uint8_t v){if(a>=0x70000000&&a<0x70004000){scratch[a-0x70000000]=v;return;}auto p=phys(a);if(p<ram.size()){ram[p]=v;return;}if(auto data=mapped_boot_memory(p)){*data=v;return;}if(p==0x1f803204){iop_boot_3204=v;iop_boot_3204_writes++;return;}if(iop_page3_mapped(p)){iop_page3[p-0x1f803000]=v;iop_page3_writes++;return;}throw fault("PS2 unmapped/read-only write",a);}
 uint64_t Ee::read(uint32_t a,unsigned n)const{if((n!=1&&n!=2&&n!=4&&n!=8)||(a&(n-1)))throw fault("PS2 invalid/unaligned read",a);auto p=phys(a);
  if(auto bytes=memory_read_pointer(*this,a,p,n)){uint64_t value=0;for(unsigned i=0;i<n;i++)value|=uint64_t(bytes[i])<<(i*8);return value;}
  if(p==0x1f80146e&&n!=1)throw fault("IOP probe 146E only supports byte reads",a);
@@ -47,6 +48,7 @@ uint64_t Ee::read(uint32_t a,unsigned n)const{if((n!=1&&n!=2&&n!=4&&n!=8)||(a&(n
  if(p==0x1f803204&&n!=1)throw fault("IOP bootstrap 3204 only supports byte reads",a);
  uint32_t mmio=0;if(n==4&&mmio_read(p,mmio))return mmio;
  if(n==4&&p==0x1000f500)return boot_f500;
+ if(n==4&&p==0x1000f510)return boot_f510;
  if(n<=4&&mch_read(p&~3u,mmio))return (mmio>>((p&3)*8))&(n==4?0xffffffffu:((1u<<(n*8))-1));
  uint64_t v=0;for(unsigned i=0;i<n;i++)v|=uint64_t(read8(a+i))<<(i*8);return v;}
 void Ee::write(uint32_t a,uint64_t v,unsigned n){if((n!=1&&n!=2&&n!=4&&n!=8)||(a&(n-1)))throw fault("PS2 invalid/unaligned write",a);auto p=phys(a);
@@ -60,6 +62,7 @@ void Ee::write(uint32_t a,uint64_t v,unsigned n){if((n!=1&&n!=2&&n!=4&&n!=8)||(a
 
  if(n==4&&mmio_write(p,uint32_t(v)))return;
  if(n==4&&p==0x1000f500){boot_f500=uint32_t(v);boot_f500_writes++;return;}
+ if(n==4&&p==0x1000f510){boot_f510=uint32_t(v);boot_f510_writes++;return;}
  if(n<=4&&p>=0x1000f400&&p<0x1000f500&&!(p&12)){
   const uint32_t base=p&~3u;const unsigned shift=(p&3)*8;
   const uint32_t lanes=(n==4?0xffffffffu:((1u<<(n*8))-1))<<shift;
@@ -69,9 +72,15 @@ void Ee::write(uint32_t a,uint64_t v,unsigned n){if((n!=1&&n!=2&&n!=4&&n!=8)||(a
  validate_memory_write(*this,a,n);
  for(unsigned i=0;i<n;i++){write8(a+i,uint8_t(v>>(i*8)));}
 }
+void Ee::ipu_fifo_push(Register value){
+ if(ipu.fifo_qwords>=Ipu::fifo_depth)throw fault("IPU input FIFO full: no IPU command/decoder consumer implemented",0x10007010);
+ ipu.fifo[ipu.fifo_qwords++]=value;ipu.fifo_pushes++;ipu.writes++;
+}
 void Ee::write128(uint32_t address,Register value){
  auto base=address&~15u,p=phys(base);
  if(p==0x10004000||p==0x10005000){vif_push(p==0x10005000?1:0,value);return;}
+ if(p==0x10007010){ipu_fifo_push(value);return;}
+ if(p==0x10007000)throw fault("IPU out FIFO (0x10007000) is read-only",p);
  if(p>=0x10006000&&p<0x10007000){if((gif_ctrl&8)||(gif_mode&1))throw fault("CPU GIF write while stopped/masked: FIFO queue not implemented",p);gs.gif_push(value.low,value.high);return;}
  // Validate writability without performing reads or causing MMIO read side effects.
  validate_memory_write(*this,base,16);
@@ -161,7 +170,7 @@ void Ee::execute_instruction(uint32_t ins){
  case 0x11:{
   require_cop1();
   if(s==8){if(t>3)throw fault("EE BC1 encoding unsupported",ins);const bool condition=(fcr31&0x800000)!=0;conditional((t&1)?condition:!condition,t&2);break;}
-  if(!cop1_transfer(ins))throw fault("EE COP1 operation unsupported (register moves only; arithmetic absent)",ins);
+  if(!cop1_transfer(ins)&&!cop1_arith(ins))throw fault("EE COP1 operation unsupported (register moves and EE single-precision arithmetic only)",ins);
   break;
  }
  case 0x31:require_cop1();fpr[t]=uint32_t(read(address,4));break;
@@ -259,8 +268,9 @@ void Ee::load_elf(const std::vector<uint8_t>& bytes){
  std::vector<uint8_t> fresh(ram.size());for(auto s:segments)std::copy_n(bytes.begin()+s.offset,s.size,fresh.begin()+s.address);
  ram.swap(fresh);scratch.fill(0);reset(entry);
 }
-std::string Ee::diagnostic()const{std::ostringstream o;o<<"AVOPSEMU PS2 v54 / EE CPU + BA0/DVE + GS\r\nBasic untextured GS + partial VU0 macros; no VU microprogram/IOP/SPU2/CDVD engines, no games or complete BIOS boot.\r\nInstructions: "<<instructions<<"\r\nPC="<<std::hex<<pc<<" Next="<<next<<"\r\nRAM[200]="<<read(0x200,4)<<"\r\n";o<<"HI="<<std::hex<<hi.low<<" LO="<<lo.low<<" HI1="<<hi.high<<" LO1="<<lo.high<<" SA="<<sa<<"\r\n";for(unsigned n:{0u,1u,2u,3u,4u,5u,6u,8u,9u,10u,11u,12u,13u,14u,15u,16u,23u,28u,29u,30u})o<<"COP0["<<std::dec<<n<<"]="<<std::hex<<cop0[n]<<"\r\n";o<<"MCH_RICM="<<std::hex<<mch_ricm<<" MCH_DRD="<<mch_drd<<" RDRAM devices enumerated="<<rdram_device<<"\r\n";
+std::string Ee::diagnostic()const{std::ostringstream o;o<<"AVOPSEMU PS2 v58 / EE CPU + BA0/DVE + GS\r\nBasic untextured GS + partial VU0 macros; no VU microprogram/IOP/SPU2/CDVD engines, no games or complete BIOS boot.\r\nInstructions: "<<instructions<<"\r\nPC="<<std::hex<<pc<<" Next="<<next<<"\r\nRAM[200]="<<read(0x200,4)<<"\r\n";o<<"HI="<<std::hex<<hi.low<<" LO="<<lo.low<<" HI1="<<hi.high<<" LO1="<<lo.high<<" SA="<<sa<<"\r\n";for(unsigned n:{0u,1u,2u,3u,4u,5u,6u,8u,9u,10u,11u,12u,13u,14u,15u,16u,23u,28u,29u,30u})o<<"COP0["<<std::dec<<n<<"]="<<std::hex<<cop0[n]<<"\r\n";o<<"MCH_RICM="<<std::hex<<mch_ricm<<" MCH_DRD="<<mch_drd<<" RDRAM devices enumerated="<<rdram_device<<"\r\n";
  o<<"BOOT_F500="<<std::hex<<boot_f500<<" writes="<<std::dec<<boot_f500_writes<<" (experimental latch; hardware side effects unmodeled)\r\n";
+ o<<"BOOT_F510="<<std::hex<<boot_f510<<" writes="<<std::dec<<boot_f510_writes<<" (experimental latch written just before VU0 init; EE-VU0 link side effects unmodeled)\r\n";
  o<<"First stop: "<<first_fault<<"\r\nKPUTCHAR (last 16 KiB):\r\n"<<console<<"\r\nLast 64 attempted instructions:\r\n";for(unsigned i=0;i<trace.size();i++){const auto& t=trace.at(i);o<<std::hex<<t.pc;if(t.fetch_fault)o<<" fetch fault";else o<<" ins="<<t.word<<" delay="<<t.delay;o<<"\r\n";}
  o<<ba0_diagnostic()<<cpu_extension_diagnostic()<<cop2_diagnostic()<<ipu_diagnostic();
  o<<"IOP probe 1F80146E: byte reads="<<std::dec<<iop_probe_146e_reads<<" (experimental reset-zero response; device semantics unverified).\r\n";
@@ -272,5 +282,6 @@ std::string Ee::diagnostic()const{std::ostringstream o;o<<"AVOPSEMU PS2 v54 / EE
  o<<iop_diagnostic();
  o<<"IOP_BOOT_1472="<<std::hex<<iop_boot_1472<<" reads="<<std::dec<<iop_boot_1472_reads<<" writes="<<iop_boot_1472_writes<<" (page-1 halfword latch only; peripheral side effects unmodeled)\r\n";
  o<<"IOP_BOOT_3204="<<std::hex<<unsigned(iop_boot_3204)<<" reads="<<std::dec<<iop_boot_3204_reads<<" writes="<<iop_boot_3204_writes<<" (page-3 byte latch only; no IOP execution or ready handshake)\r\n";
+ o<<"IOP page3 1F803000..1F803FFF: reads="<<std::dec<<iop_page3_reads<<" writes="<<iop_page3_writes<<" (byte-backed storage; 1F803100 reads zero; no IOP device semantics)\r\n";
  o<<tlb_diagnostic();o<<hardware_diagnostic();o<<gs.diagnostic();for(unsigned n=0;n<32;n++)o<<"r"<<std::dec<<n<<"="<<std::hex<<std::setw(16)<<std::setfill('0')<<r[n].high<<":"<<std::setw(16)<<r[n].low<<"\r\n";return o.str();}
 }

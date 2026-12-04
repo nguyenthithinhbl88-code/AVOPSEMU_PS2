@@ -11,9 +11,9 @@ struct Ee {
  std::array<Register,32> r{};
  Register hi{},lo{};std::array<uint32_t,32> cop0{};Gs gs;
  // Raw COP1 register bits; arithmetic execution is not implemented.
- std::array<uint32_t,32> fpr{};
- uint32_t fcr0=0x2e00,fcr31=0x01000001;
- void require_cop1()const;bool cop1_transfer(uint32_t instruction);
+ std::array<uint32_t,32> fpr{};uint32_t fpu_acc=0; // fpu_acc = EE FPU accumulator (ADDA/SUBA/MULA/MADD*/MSUB*)
+ uint32_t fcr0=0x2e00,fcr31=0x01000001;uint64_t fpu_arith_ops=0;
+ void require_cop1()const;bool cop1_transfer(uint32_t instruction);bool cop1_arith(uint32_t instruction);
  std::string cop1_diagnostic()const;
  std::array<uint64_t,32> cache_operations{};
  uint32_t cache_last_address=0;unsigned cache_last_operation=0;
@@ -42,7 +42,13 @@ struct Ee {
  std::string ba0_diagnostic()const;
  // Narrow unknown IOP probe: reset-zero compatibility, not a board/ROM identity.
  mutable uint64_t iop_probe_146e_reads=0;
- struct Ipu {uint32_t control=0,bp=0;uint16_t threshold0=0,threshold1=0;uint64_t reads=0,writes=0,commands=0,resets=0;};
+ // IPU input FIFO (0x10007010, 128-bit writes). Depth 8 qwords is an ASSUMED limit (IPU_CTRL.IFC is 4 bits); no consumer/decoder exists yet,
+ // so queued data is only counted/kept and a full FIFO stops explicitly instead of discarding data.
+ // v57: SETIQ/SETVQ are the only consumers of the input FIFO. They read the bitstream MSB-first in memory byte order starting at bit BP (+FB),
+ // store the 8x8 intra / non-intra quantiser matrices (64 bytes each) or the 16-entry VQ CLUT (32 bytes), and drop whole consumed qwords.
+ struct Ipu {uint32_t control=0,bp=0;uint16_t threshold0=0,threshold1=0;uint64_t reads=0,writes=0,commands=0,resets=0;
+  static constexpr unsigned fifo_depth=8;std::array<Register,fifo_depth> fifo{};unsigned fifo_qwords=0;uint64_t fifo_pushes=0,fifo_clears=0;
+  std::array<uint8_t,64> iq{},niq{};std::array<uint16_t,16> vqclut{};uint64_t setiq_intra=0,setiq_nonintra=0,setvq=0,fifo_bits_consumed=0;};
  mutable Ipu ipu{};
  bool ipu_read(uint32_t address,unsigned bytes,uint64_t& value)const;
  bool ipu_write(uint32_t address,unsigned bytes,uint64_t value);
@@ -62,10 +68,15 @@ struct Ee {
  bool mch_write(uint32_t address,uint32_t value);
  std::string mch_diagnostic()const;
  uint32_t boot_f500=0;uint64_t boot_f500_writes=0;
+ // F510: written by the EE kernel right before VU0 initialisation; word latch only, no side effects.
+ uint32_t boot_f510=0;uint64_t boot_f510_writes=0;
  // Narrow IOP page-3 bootstrap latch; not an IOP CPU/peripheral implementation.
  uint8_t iop_boot_3204=0;
  mutable uint64_t iop_boot_3204_reads=0;
  uint64_t iop_boot_3204_writes=0;
+ std::array<uint8_t,4096> iop_page3{};
+ mutable uint64_t iop_page3_reads=0;
+ uint64_t iop_page3_writes=0;
  // Narrow page-1 halfword storage; hardware side effects remain unknown.
  uint16_t iop_boot_1472=0;
  mutable uint64_t iop_boot_1472_reads=0;
@@ -132,6 +143,10 @@ struct Ee {
  // Compatibility backing only for the unused +40/+50/+80 DMA bootstrap slots.
  std::array<std::array<uint32_t,3>,10> dma_bootstrap_slots{};
  uint64_t dma_bootstrap_writes=0;
+ // SIF SMFLG (0x1000F230) poll tracking: with no IOP, only EE writes can change SMFLG, so an unchanged value read forever is a dead wait.
+ mutable uint64_t smflg_polls=0,smflg_idle_reads=0;mutable uint32_t smflg_last=0;
+ static constexpr uint64_t smflg_idle_limit=200000;
+ uint64_t sif0_waits=0; // SIF0 (D5) starts accepted while the IOP side is not emulated: channel stays armed, no data fabricated.
  struct GsWriteTrace {uint64_t instruction=0,value=0;uint32_t pc=0,address=0;unsigned bytes=0;};
  std::array<GsWriteTrace,32> gs_write_history{};
  uint64_t gs_write_count=0;
@@ -165,6 +180,8 @@ struct Ee {
  void reset(uint32_t entry=0x100000);
  void execute();void gif_demo();void gpu_demo();
  void write128(uint32_t address,Register value);
+ void ipu_fifo_push(Register value);
+ bool ipu_fifo_fetch(unsigned skip_bits,uint8_t* out,unsigned bytes); // false (no state change) when the FIFO lacks the data
  uint8_t read8(uint32_t address)const;
  void write8(uint32_t address,uint8_t value);
  uint64_t read(uint32_t address,unsigned bytes)const;
